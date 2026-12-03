@@ -93,7 +93,14 @@ function LoginSocio({onLogin}){
         const {data:s4} = await db.from("socios").select("*").ilike("cedula",`%${ultimos}`).eq("activo",true).maybeSingle();
         if(s4) socio=s4;
       }
-      if(!socio){setError("Cédula no encontrada. Consulta con tu asesor de CADENA.");setLoading(false);return;}
+      // Intento 5: por número de socio (código) — respaldo silencioso para quienes no tienen cédula registrada
+      if(!socio&&soloDigitos.length>0&&soloDigitos.length<=4){
+        const cod4=soloDigitos.padStart(4,"0");
+        const {data:s5a}=await db.from("socios").select("*").eq("codigo",cod4).eq("activo",true).maybeSingle();
+        if(s5a){socio=s5a;}
+        else{const {data:s5b}=await db.from("socios").select("*").eq("codigo",soloDigitos).eq("activo",true).maybeSingle(); if(s5b) socio=s5b;}
+      }
+      if(!socio){setError("No encontramos tu cuenta. Consulta con tu asesor de CADENA.");setLoading(false);return;}
 
       // Verificar clave del socio
       const {data:acc,error:e2}=await db.from("accesos_socios").select("*").eq("socio_id",socio.id).single();
@@ -116,8 +123,15 @@ function LoginSocio({onLogin}){
     if(clave.length<6){setError("La clave debe tener mínimo 6 caracteres.");return;}
     setLoading(true);setError("");
     try{
-      const {data:socio}=await db.from("socios").select("*").eq("cedula",cedula.trim()).eq("activo",true).single();
-      if(!socio){setError("Cédula no encontrada.");setLoading(false);return;}
+      const input=cedula.trim(); const sd=input.replace(/[^0-9]/g,"");
+      let socio=null;
+      const {data:a}=await db.from("socios").select("*").eq("cedula",input).eq("activo",true).maybeSingle(); if(a)socio=a;
+      if(!socio){const {data:b}=await db.from("socios").select("*").eq("cedula",sd).eq("activo",true).maybeSingle(); if(b)socio=b;}
+      if(!socio&&sd.length>=9){const {data:c}=await db.from("socios").select("*").ilike("cedula",`%${sd.slice(-9)}`).eq("activo",true).maybeSingle(); if(c)socio=c;}
+      if(!socio&&sd.length>0&&sd.length<=4){const cod4=sd.padStart(4,"0");
+        const {data:d1}=await db.from("socios").select("*").eq("codigo",cod4).eq("activo",true).maybeSingle();
+        if(d1)socio=d1; else{const {data:d2}=await db.from("socios").select("*").eq("codigo",sd).eq("activo",true).maybeSingle(); if(d2)socio=d2;}}
+      if(!socio){setError("No encontramos tu cuenta.");setLoading(false);return;}
 
       // Crear acceso del socio
       await db.from("accesos_socios").upsert([{
@@ -582,8 +596,8 @@ _Gracias por confiar en CADENA_ 🤝`);
                   </div>
 
                   {/* GANANCIA DEL CIERRE */}
-                  <div style={{margin:"16px 24px 0",background:d.inc?"linear-gradient(135deg,#065f46,#10B981)":"#1e293b",borderRadius:12,padding:"16px 18px"}}>
-                    <div style={{color:d.inc?"#d1fae5":"#94a3b8",fontSize:10,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:12}}>{d.inc?"\ud83c\udf89 Tu ganancia \u2014 Cierre 2026":"\u2139\ufe0f Cierre 2026"}</div>
+                  <div style={{margin:"16px 24px 0",background:d.inc?"linear-gradient(135deg,#065f46,#10B981)":"linear-gradient(135deg,#1e3a8a,#3b82f6)",borderRadius:12,padding:"16px 18px"}}>
+                    <div style={{color:d.inc?"#d1fae5":"#dbeafe",fontSize:10,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:12}}>{d.inc?"\ud83c\udf89 Tu ganancia \u2014 Cierre 2026":"\ud83c\udf31 \u00a1Sigue ahorrando!"}</div>
                     {d.inc?(
                       <div>
                         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
@@ -607,7 +621,7 @@ _Gracias por confiar en CADENA_ 🤝`);
                         </div>
                       </div>
                     ):(
-                      <div style={{color:"#cbd5e1",fontSize:12,lineHeight:1.5}}>Tu cuenta no particip\u00f3 en el reparto de este cierre. Mant\u00e9n tus ahorros activos para participar en el pr\u00f3ximo per\u00edodo.</div>
+                      <div style={{color:"#eff6ff",fontSize:12.5,lineHeight:1.6}}><b style={{color:"#fff"}}>\u00a1Activa tu ahorro y vuelve a crecer con nosotros!</b> \ud83d\udcb0 Cada dep\u00f3sito, por peque\u00f1o que sea, suma. Ahorra constante y deja tu dinero trabajando: en el pr\u00f3ximo cierre t\u00fa tambi\u00e9n repartes ganancias. \u00a1Este es tu momento para empezar de nuevo!</div>
                     )}
                   </div>
                   </div>
