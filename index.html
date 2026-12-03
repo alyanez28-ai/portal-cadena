@@ -39,6 +39,9 @@ const SB_KEY = "sb_publishable_hdeihzpGyvrZBguRrBszfQ_iN9c09Hk";
 const { createClient } = supabase;
 const db = createClient(SB_URL, SB_KEY);
 
+// WhatsApp del asesor que recibe las solicitudes de retiro (formato internacional, sin + ni espacios)
+const WSP_ASESOR = "593939095832"; // Asesor CADENA (+593 93 909 5832)
+
 const C = {
   bg:"#0a0f1e", surface:"#111827", card:"#1a2236", border:"#1e2d45",
   gold:"#d4a843", blue:"#2563eb", green:"#10b981", red:"#ef4444",
@@ -265,6 +268,12 @@ function PortalSocio({socio,onSalir}){
   const [loading,setLoading]=useState(true);
   const [tab,setTab]=useState("estado");
   const [descargando,setDescargando]=useState(false);
+  const [showRetiro,setShowRetiro]=useState(false);
+  const [rMonto,setRMonto]=useState("");
+  const [rInst,setRInst]=useState("");
+  const [rCuenta,setRCuenta]=useState("");
+  const [rTipo,setRTipo]=useState("Ahorros");
+  const [rCedula,setRCedula]=useState(socio.cedula&&!String(socio.cedula).startsWith("SC-")?socio.cedula:"");
   const tarjetaRef=useRef(null);
   const m=diasMora(socio.fecha_vence);
   const intMora=m>0?(socio.saldo_credito*0.0003*m).toFixed(2):"0.00";
@@ -301,6 +310,43 @@ ${m>0?`⚠️ MORA: ${m} días — Int. mora: $${intMora}`:"✅ Al día"}`:"✅ 
 ━━━━━━━━━━━━━━━━━━━━
 _Tu ahorro es tu futuro._
 _Gracias por confiar en CADENA_ 🤝`);
+
+  // ── Solicitud de retiro ──
+  const rMontoNum=parseFloat(String(rMonto).replace(",","."))||0;
+  const rQueda=Math.max(0,(+socio.saldo_ahorro||0)-rMontoNum);
+  const esPichincha=/pichincha/i.test(rInst||"");
+  const retiroValido=rMontoNum>0 && rMontoNum<=(+socio.saldo_ahorro||0) && rInst.trim() && rCuenta.trim() && rCedula.trim();
+  const inpR={width:"100%",background:C.card,border:"1px solid "+C.border,borderRadius:9,padding:"11px 12px",color:C.white,fontSize:14,boxSizing:"border-box",outline:"none",marginTop:5};
+  const lblR={color:C.muted,fontSize:11,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.04em"};
+
+  const enviarRetiro=()=>{
+    if(rMontoNum<=0){alert("Ingresa el monto a retirar.");return;}
+    if(rMontoNum>(+socio.saldo_ahorro||0)){alert("El monto supera tu saldo disponible de "+fmt(socio.saldo_ahorro)+".");return;}
+    if(!rInst.trim()||!rCuenta.trim()||!rCedula.trim()){alert("Completa institución, número de cuenta y cédula.");return;}
+    const msg=encodeURIComponent(`🏦 *CAJA DE AHORRO CADENA*
+*SOLICITUD DE RETIRO DE AHORROS*
+━━━━━━━━━━━━━━━━━━
+Sres. CADENA, por medio de la presente solicito el retiro de mis ahorros.
+
+👤 *Socio:* ${socio.nombre}
+🔢 *Código:* ${socio.codigo}
+🪪 *Cédula:* ${rCedula}
+
+💵 *Monto a retirar:* ${fmt(rMontoNum)}
+💰 *Queda en ahorros (período 2026):* ${fmt(rQueda)}
+
+🏦 *DATOS DE LA CUENTA PARA LA TRANSFERENCIA*
+Institución: ${rInst}
+# Cuenta: ${rCuenta}
+Tipo de cuenta: ${rTipo}
+Cédula del titular: ${rCedula}
+${!esPichincha?`
+⚠️ *Cuenta de otro banco (no Banco Pichincha):* aplica la comisión de transferencia interbancaria que cobra el banco, descontada del valor a recibir.`:`
+✅ Cuenta Banco Pichincha: transferencia sin comisión interbancaria.`}
+━━━━━━━━━━━━━━━━━━
+_Enviado desde el Portal CADENA_ 🤝`);
+    window.open(`https://wa.me/${WSP_ASESOR}?text=${msg}`,"_blank");
+  };
 
   const TABS=[
     {id:"estado", icon:"📄",label:"Estado de Cuenta"},
@@ -627,6 +673,65 @@ _Gracias por confiar en CADENA_ 🤝`);
                   </div>
                 );
               })()}
+
+              {/* BOTÓN SOLICITAR RETIRO */}
+              <div style={{margin:"16px 24px 0"}}>
+                <button onClick={()=>setShowRetiro(true)} style={{width:"100%",background:C.gold,color:"#1a1a1a",border:"none",borderRadius:12,padding:"14px",fontSize:14,fontWeight:800,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>💸 Solicitar retiro de ahorros</button>
+              </div>
+
+              {/* MODAL RETIRO */}
+              {showRetiro&&(
+                <div onClick={()=>setShowRetiro(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.65)",zIndex:200,display:"flex",alignItems:"flex-end",justifyContent:"center"}}>
+                  <div onClick={e=>e.stopPropagation()} style={{background:C.surface,width:"100%",maxWidth:440,borderRadius:"18px 18px 0 0",padding:"20px 22px 28px",maxHeight:"92vh",overflowY:"auto"}}>
+                    <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                      <div style={{color:C.white,fontSize:16,fontWeight:800}}>💸 Solicitud de retiro</div>
+                      <button onClick={()=>setShowRetiro(false)} style={{background:"none",border:"none",color:C.muted,fontSize:24,cursor:"pointer",lineHeight:1}}>×</button>
+                    </div>
+                    <div style={{color:C.muted,fontSize:11.5,marginTop:2,marginBottom:16}}>Saldo disponible: <b style={{color:C.green}}>{fmt(socio.saldo_ahorro)}</b></div>
+
+                    <div style={{marginBottom:13}}>
+                      <div style={lblR}>Monto a retirar (USD)</div>
+                      <input type="number" inputMode="decimal" value={rMonto} onChange={e=>setRMonto(e.target.value)} placeholder="0.00" style={inpR}/>
+                    </div>
+
+                    <div style={{marginBottom:13,background:C.card,borderRadius:9,padding:"10px 12px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+                      <span style={{color:C.muted,fontSize:11.5}}>Queda en ahorros (período 2026)</span>
+                      <b style={{color:C.white,fontSize:15}}>{fmt(rQueda)}</b>
+                    </div>
+
+                    <div style={{marginBottom:13}}>
+                      <div style={lblR}>Institución bancaria</div>
+                      <input type="text" value={rInst} onChange={e=>setRInst(e.target.value)} placeholder="Ej. Banco Pichincha" style={inpR}/>
+                    </div>
+
+                    <div style={{marginBottom:13}}>
+                      <div style={lblR}>Número de cuenta</div>
+                      <input type="text" inputMode="numeric" value={rCuenta} onChange={e=>setRCuenta(e.target.value)} placeholder="N° de cuenta" style={inpR}/>
+                    </div>
+
+                    <div style={{marginBottom:13}}>
+                      <div style={{...lblR,marginBottom:6}}>Tipo de cuenta</div>
+                      <div style={{display:"flex",gap:8}}>
+                        {["Ahorros","Corriente"].map(tp=>(
+                          <button key={tp} onClick={()=>setRTipo(tp)} style={{flex:1,background:rTipo===tp?C.blue:C.card,color:rTipo===tp?"#fff":C.muted,border:"1px solid "+(rTipo===tp?C.blue:C.border),borderRadius:9,padding:"10px",fontSize:13,fontWeight:700,cursor:"pointer"}}>{tp}</button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div style={{marginBottom:6}}>
+                      <div style={lblR}>Cédula del titular de la cuenta</div>
+                      <input type="text" inputMode="numeric" value={rCedula} onChange={e=>setRCedula(e.target.value)} placeholder="Cédula" style={inpR}/>
+                    </div>
+
+                    {!esPichincha&&rInst.trim()&&(
+                      <div style={{background:"rgba(245,158,11,0.12)",border:"1px solid rgba(245,158,11,0.4)",borderRadius:8,padding:"10px 12px",color:"#fcd34d",fontSize:11.5,lineHeight:1.5,marginTop:10}}>⚠️ Tu cuenta no es de <b>Banco Pichincha</b>: aplica la <b>comisión de transferencia interbancaria</b> que cobra el banco, descontada del valor a recibir.</div>
+                    )}
+
+                    <button onClick={enviarRetiro} disabled={!retiroValido} style={{width:"100%",marginTop:16,background:retiroValido?C.green:"#334155",color:"#fff",border:"none",borderRadius:12,padding:"14px",fontSize:14,fontWeight:800,cursor:retiroValido?"pointer":"not-allowed"}}>📲 Enviar solicitud por WhatsApp</button>
+                    <div style={{color:C.muted,fontSize:10,textAlign:"center",marginTop:8,lineHeight:1.4}}>Se abrirá WhatsApp con tu solicitud lista para enviar a tu asesor. El desembolso se realiza desde el 3 de diciembre.</div>
+                  </div>
+                </div>
+              )}
 
               {/* Crédito */}
               {socio.saldo_credito>0&&(
