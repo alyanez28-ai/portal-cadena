@@ -77,31 +77,31 @@ function LoginSocio({onLogin}){
       const soloDigitos = cedulaBuscar.replace(/[^0-9]/g,"");
       let socio = null;
       // Intento 1: exacto
-      const {data:s1} = await db.from("socios").select("*").eq("cedula",cedulaBuscar).eq("activo",true).maybeSingle();
+      const {data:s1} = await db.from("socios").select("*").eq("cedula",cedulaBuscar).maybeSingle();
       if(s1) socio=s1;
       // Intento 2: con guión (0-XXXXXXXXX)
       if(!socio&&soloDigitos.startsWith("0")){
         const conGuion="0-"+soloDigitos.substring(1);
-        const {data:s2} = await db.from("socios").select("*").eq("cedula",conGuion).eq("activo",true).maybeSingle();
+        const {data:s2} = await db.from("socios").select("*").eq("cedula",conGuion).maybeSingle();
         if(s2) socio=s2;
       }
       // Intento 3: sin guión
       if(!socio){
-        const {data:s3} = await db.from("socios").select("*").eq("cedula",soloDigitos).eq("activo",true).maybeSingle();
+        const {data:s3} = await db.from("socios").select("*").eq("cedula",soloDigitos).maybeSingle();
         if(s3) socio=s3;
       }
       // Intento 4: busqueda parcial por los últimos 9 dígitos
       if(!socio&&soloDigitos.length>=9){
         const ultimos=soloDigitos.slice(-9);
-        const {data:s4} = await db.from("socios").select("*").ilike("cedula",`%${ultimos}`).eq("activo",true).maybeSingle();
+        const {data:s4} = await db.from("socios").select("*").ilike("cedula",`%${ultimos}`).maybeSingle();
         if(s4) socio=s4;
       }
       // Intento 5: por número de socio (código) — respaldo silencioso para quienes no tienen cédula registrada
       if(!socio&&soloDigitos.length>0&&soloDigitos.length<=4){
         const cod4=soloDigitos.padStart(4,"0");
-        const {data:s5a}=await db.from("socios").select("*").eq("codigo",cod4).eq("activo",true).maybeSingle();
+        const {data:s5a}=await db.from("socios").select("*").eq("codigo",cod4).maybeSingle();
         if(s5a){socio=s5a;}
-        else{const {data:s5b}=await db.from("socios").select("*").eq("codigo",soloDigitos).eq("activo",true).maybeSingle(); if(s5b) socio=s5b;}
+        else{const {data:s5b}=await db.from("socios").select("*").eq("codigo",soloDigitos).maybeSingle(); if(s5b) socio=s5b;}
       }
       if(!socio){setError("No encontramos tu cuenta. Consulta con tu asesor de CADENA.");setLoading(false);return;}
 
@@ -128,12 +128,12 @@ function LoginSocio({onLogin}){
     try{
       const input=cedula.trim(); const sd=input.replace(/[^0-9]/g,"");
       let socio=null;
-      const {data:a}=await db.from("socios").select("*").eq("cedula",input).eq("activo",true).maybeSingle(); if(a)socio=a;
-      if(!socio){const {data:b}=await db.from("socios").select("*").eq("cedula",sd).eq("activo",true).maybeSingle(); if(b)socio=b;}
-      if(!socio&&sd.length>=9){const {data:c}=await db.from("socios").select("*").ilike("cedula",`%${sd.slice(-9)}`).eq("activo",true).maybeSingle(); if(c)socio=c;}
+      const {data:a}=await db.from("socios").select("*").eq("cedula",input).maybeSingle(); if(a)socio=a;
+      if(!socio){const {data:b}=await db.from("socios").select("*").eq("cedula",sd).maybeSingle(); if(b)socio=b;}
+      if(!socio&&sd.length>=9){const {data:c}=await db.from("socios").select("*").ilike("cedula",`%${sd.slice(-9)}`).maybeSingle(); if(c)socio=c;}
       if(!socio&&sd.length>0&&sd.length<=4){const cod4=sd.padStart(4,"0");
-        const {data:d1}=await db.from("socios").select("*").eq("codigo",cod4).eq("activo",true).maybeSingle();
-        if(d1)socio=d1; else{const {data:d2}=await db.from("socios").select("*").eq("codigo",sd).eq("activo",true).maybeSingle(); if(d2)socio=d2;}}
+        const {data:d1}=await db.from("socios").select("*").eq("codigo",cod4).maybeSingle();
+        if(d1)socio=d1; else{const {data:d2}=await db.from("socios").select("*").eq("codigo",sd).maybeSingle(); if(d2)socio=d2;}}
       if(!socio){setError("No encontramos tu cuenta.");setLoading(false);return;}
 
       // Crear acceso del socio
@@ -559,6 +559,15 @@ _Enviado desde el Portal CADENA_ 🤝`);
             <h2 style={{color:C.white,fontSize:18,fontWeight:800,marginBottom:6}}>Estado de Cuenta</h2>
             <div style={{display:"inline-block",background:"#C9A24B",color:"#10203f",fontSize:11,fontWeight:800,letterSpacing:"0.04em",padding:"4px 12px",borderRadius:20,marginBottom:6}}>PORTAL INFORMATIVO · CORTE 31 DE OCTUBRE 2026</div>
             <p style={{color:C.muted,fontSize:12,marginBottom:16}}>Consulta generada el {hoy}</p>
+            {socio.activo===false&&(
+              <div style={{background:"linear-gradient(135deg,#7c2d12,#b45309)",borderRadius:12,padding:"14px 18px",marginBottom:16,display:"flex",alignItems:"center",gap:12}}>
+                <span style={{fontSize:28}}>🌱</span>
+                <div>
+                  <div style={{color:"#fde68a",fontSize:11,fontWeight:800,textTransform:"uppercase",letterSpacing:"0.06em"}}>Cuenta inactiva</div>
+                  <div style={{color:"#fff7ed",fontSize:12.5,lineHeight:1.5,marginTop:3}}>Aquí puedes ver tus ahorros. <b>¡Reactiva tu cuenta y vuelve a ahorrar con nosotros!</b> Cada depósito, por pequeño que sea, te acerca a tu próxima ganancia.</div>
+                </div>
+              </div>
+            )}
 
             {/* Botones */}
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:16}}>
