@@ -280,7 +280,13 @@ function PortalSocio({socio,onSalir}){
   const retiroRef=useRef(null);
   const m=diasMora(socio.fecha_vence);
   const intMora=m>0?(socio.saldo_credito*0.0003*m).toFixed(2):"0.00";
-  const intAhorro=(socio.saldo_ahorro*0.005).toFixed(2);
+  // ── Datos AUDITADOS al corte 31-oct-2026 (fuente única: DATA por código) ──
+  const codigoK=String(socio.codigo).padStart(4,"0");
+  const dd=DATA[codigoK]||null;
+  const ahorroAud=dd?+dd.sf:(+socio.saldo_ahorro||0);          // saldo de ahorro auditado
+  const gananciaAud=dd&&dd.inc?(+dd.rep||0):0;                  // interés/ganancia repartida
+  const dispTotal=+(ahorroAud+gananciaAud).toFixed(2);         // ahorro + ganancia = retirable
+  const intAhorro=gananciaAud.toFixed(2);
   const hoy=new Date().toLocaleDateString("es-EC",{day:"2-digit",month:"long",year:"numeric"});
   const hoyISO=new Date().toISOString().split("T")[0];
 
@@ -301,8 +307,9 @@ Estado de Cuenta — ${hoy}
 🪪 *Cédula:* ${socio.cedula}
 
 💰 *AHORROS*
-Saldo Total: ${fmt(socio.saldo_ahorro)}
-Interés acumulado: +$${intAhorro}
+Saldo Total: ${fmt(ahorroAud)}
+Ganancia del cierre 2026: +${fmt(gananciaAud)}
+💵 Ahorro + Ganancia: ${fmt(dispTotal)}
 
 ${socio.saldo_credito>0?`💳 *CRÉDITO ACTIVO*
 Saldo Capital: ${fmt(socio.saldo_credito)}
@@ -316,9 +323,9 @@ _Gracias por confiar en CADENA_ 🤝`);
 
   // ── Solicitud de retiro ──
   const rMontoNum=parseFloat(String(rMonto).replace(",","."))||0;
-  const rQueda=Math.max(0,(+socio.saldo_ahorro||0)-rMontoNum);
+  const rQueda=Math.max(0,dispTotal-rMontoNum);
   const esPichincha=/pichincha/i.test(rInst||"");
-  const retiroValido=rMontoNum>0 && rMontoNum<=(+socio.saldo_ahorro||0) && rInst.trim() && rCuenta.trim() && rCedula.trim();
+  const retiroValido=rMontoNum>0 && rMontoNum<=dispTotal && rInst.trim() && rCuenta.trim() && rCedula.trim();
   const inpR={width:"100%",background:C.card,border:"1px solid "+C.border,borderRadius:9,padding:"11px 12px",color:C.white,fontSize:14,boxSizing:"border-box",outline:"none",marginTop:5};
   const lblR={color:C.muted,fontSize:11,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.04em"};
 
@@ -333,7 +340,7 @@ _Gracias por confiar en CADENA_ 🤝`);
 
   const validarRetiro=()=>{
     if(rMontoNum<=0){alert("Ingresa el monto a retirar.");return false;}
-    if(rMontoNum>(+socio.saldo_ahorro||0)){alert("El monto supera tu saldo disponible de "+fmt(socio.saldo_ahorro)+".");return false;}
+    if(rMontoNum>dispTotal){alert("El monto supera tu disponible de "+fmt(dispTotal)+" (ahorro "+fmt(ahorroAud)+" + ganancia "+fmt(gananciaAud)+").");return false;}
     if(!rInst.trim()||!rCuenta.trim()||!rCedula.trim()){alert("Completa institución, número de cuenta y cédula.");return false;}
     return true;
   };
@@ -351,8 +358,9 @@ Sres. CADENA, por medio de la presente solicito el retiro de mis ahorros.
 🔢 *Código:* ${socio.codigo}
 🪪 *Cédula:* ${rCedula}
 
+💰 *Disponible:* ${fmt(dispTotal)}  (ahorro ${fmt(ahorroAud)} + ganancia ${fmt(gananciaAud)})
 💵 *Monto a retirar:* ${fmt(rMontoNum)}
-💰 *Queda en ahorros (período 2026):* ${fmt(rQueda)}
+🏦 *Queda en la caja (período 2026):* ${fmt(rQueda)}
 
 🏦 *DATOS DE LA CUENTA PARA LA TRANSFERENCIA*
 Institución: ${rInst}
@@ -440,7 +448,7 @@ _Enviado desde el Portal CADENA_ 🤝`);
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginBottom:20}}>
               <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:14,padding:20,borderLeft:`4px solid ${C.green}`}}>
                 <div style={{color:C.muted,fontSize:10,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:8}}>💰 Mis Ahorros</div>
-                <div style={{color:C.green,fontSize:26,fontWeight:800,fontFamily:"'DM Mono',monospace"}}>{fmt(socio.saldo_ahorro)}</div>
+                <div style={{color:C.green,fontSize:26,fontWeight:800,fontFamily:"'DM Mono',monospace"}}>{fmt(ahorroAud)}</div>
                 <div style={{color:C.muted,fontSize:11,marginTop:6}}>Interés generado: +${intAhorro}</div>
               </div>
               <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:14,padding:20,borderLeft:`4px solid ${m>0?C.red:C.blue}`}}>
@@ -642,7 +650,7 @@ _Enviado desde el Portal CADENA_ 🤝`);
                       ["Fecha de consulta:",hoy],
                       ["Número de Cuenta:",socio.codigo],
                       ["Nombre:",socio.nombre],
-                      ["Total Ahorro:",fmt(socio.saldo_ahorro)],
+                      ["Total Ahorro:",fmt(ahorroAud)],
                     ].map(([label,val],i)=>(
                       <tr key={i}>
                         <td style={{padding:"9px 12px",background:"#1A3A6B",color:"#fff",fontSize:12,fontWeight:700,width:"45%",borderBottom:"1px solid rgba(255,255,255,0.15)"}}>{label}</td>
@@ -728,7 +736,11 @@ _Enviado desde el Portal CADENA_ 🤝`);
                       <div style={{color:C.white,fontSize:16,fontWeight:800}}>💸 Solicitud de retiro</div>
                       <button onClick={()=>setShowRetiro(false)} style={{background:"none",border:"none",color:C.muted,fontSize:24,cursor:"pointer",lineHeight:1}}>×</button>
                     </div>
-                    <div style={{color:C.muted,fontSize:11.5,marginTop:2,marginBottom:12}}>Saldo disponible: <b style={{color:C.green}}>{fmt(socio.saldo_ahorro)}</b></div>
+                    <div style={{marginTop:2,marginBottom:12,background:"rgba(16,185,129,0.10)",border:"1px solid rgba(16,185,129,0.3)",borderRadius:9,padding:"9px 12px"}}>
+                      <div style={{display:"flex",justifyContent:"space-between",color:C.muted,fontSize:11.5,marginBottom:3}}><span>Ahorro</span><span style={{color:"#d1fae5"}}>{fmt(ahorroAud)}</span></div>
+                      <div style={{display:"flex",justifyContent:"space-between",color:C.muted,fontSize:11.5,marginBottom:5}}><span>Ganancia del cierre</span><span style={{color:"#fde68a"}}>+ {fmt(gananciaAud)}</span></div>
+                      <div style={{display:"flex",justifyContent:"space-between",borderTop:"1px solid rgba(16,185,129,0.25)",paddingTop:5}}><span style={{color:C.white,fontSize:12,fontWeight:700}}>Disponible para retirar</span><b style={{color:C.green,fontSize:15}}>{fmt(dispTotal)}</b></div>
+                    </div>
 
                     <div style={{background:"rgba(212,168,67,0.12)",border:"1px solid rgba(212,168,67,0.45)",borderRadius:9,padding:"9px 12px",marginBottom:16,display:"flex",justifyContent:"space-between",alignItems:"center"}}>
                       <span style={{color:C.muted,fontSize:10,fontWeight:700,textTransform:"uppercase",letterSpacing:"0.05em"}}>🔐 Código de seguridad</span>
@@ -741,7 +753,7 @@ _Enviado desde el Portal CADENA_ 🤝`);
                     </div>
 
                     <div style={{marginBottom:13,background:C.card,borderRadius:9,padding:"10px 12px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-                      <span style={{color:C.muted,fontSize:11.5}}>Queda en ahorros (período 2026)</span>
+                      <span style={{color:C.muted,fontSize:11.5}}>Queda en la caja (período 2026)</span>
                       <b style={{color:C.white,fontSize:15}}>{fmt(rQueda)}</b>
                     </div>
 
@@ -791,7 +803,7 @@ _Enviado desde el Portal CADENA_ 🤝`);
                             <b style={{color:"#0a1f44",fontSize:15,fontFamily:"'DM Mono',monospace",letterSpacing:"1px"}}>{rCodigo}</b>
                           </div>
                           <div style={{fontSize:12.5,color:"#334155",lineHeight:1.5,marginBottom:14}}>Sres. <b>CAJA DE AHORRO CADENA</b>, por medio de la presente solicito el retiro de mis ahorros según el siguiente detalle:</div>
-                          {[["Socio",socio.nombre],["Código de socio",String(socio.codigo).padStart(4,"0")],["Cédula",rCedula],["Fecha de solicitud",hoy]].map(([l,v])=>(
+                          {[["Socio",socio.nombre],["Código de socio",String(socio.codigo).padStart(4,"0")],["Cédula",rCedula],["Fecha de solicitud",hoy],["Ahorro al corte",fmt(ahorroAud)],["Ganancia del cierre 2026","+ "+fmt(gananciaAud)],["Disponible (ahorro + ganancia)",fmt(dispTotal)]].map(([l,v])=>(
                             <div key={l} style={{display:"flex",justifyContent:"space-between",padding:"7px 0",borderBottom:"1px solid #eef2f7"}}>
                               <span style={{color:"#64748b",fontSize:12}}>{l}</span><b style={{color:"#0f172a",fontSize:12.5,textAlign:"right",maxWidth:240}}>{v}</b>
                             </div>
@@ -802,7 +814,7 @@ _Enviado desde el Portal CADENA_ 🤝`);
                               <div style={{color:"#065f46",fontSize:18,fontWeight:800}}>{fmt(rMontoNum)}</div>
                             </div>
                             <div style={{flex:1,background:"#f8fafc",border:"1px solid #e2e8f0",borderRadius:8,padding:"10px 12px"}}>
-                              <div style={{color:"#64748b",fontSize:9,fontWeight:700,textTransform:"uppercase"}}>Queda en ahorros 2026</div>
+                              <div style={{color:"#64748b",fontSize:9,fontWeight:700,textTransform:"uppercase"}}>Queda en la caja 2026</div>
                               <div style={{color:"#0f172a",fontSize:18,fontWeight:800}}>{fmt(rQueda)}</div>
                             </div>
                           </div>
