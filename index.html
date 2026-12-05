@@ -274,6 +274,8 @@ function PortalSocio({socio,onSalir}){
   const [rCuenta,setRCuenta]=useState("");
   const [rTipo,setRTipo]=useState("Ahorros");
   const [rCedula,setRCedula]=useState(socio.cedula&&!String(socio.cedula).startsWith("SC-")?socio.cedula:"");
+  const [rDestino,setRDestino]=useState("propia");
+  const [rNombreTit,setRNombreTit]=useState("");
   const [rCodigo,setRCodigo]=useState("");
   const [descRetiro,setDescRetiro]=useState(false);
   const tarjetaRef=useRef(null);
@@ -325,7 +327,11 @@ _Gracias por confiar en CADENA_ 🤝`);
   const rMontoNum=parseFloat(String(rMonto).replace(",","."))||0;
   const rQueda=Math.max(0,dispTotal-rMontoNum);
   const esPichincha=/pichincha/i.test(rInst||"");
-  const retiroValido=rMontoNum>0 && rMontoNum<=dispTotal && rInst.trim() && rCuenta.trim() && rCedula.trim();
+  const cedSocio=socio.cedula&&!String(socio.cedula).startsWith("SC-")?String(socio.cedula):"";
+  const esPropia=rDestino==="propia";
+  const titNombre=(esPropia?socio.nombre:rNombreTit).trim();
+  const titCedula=(esPropia?(cedSocio||rCedula):rCedula).trim();
+  const retiroValido=rMontoNum>0 && rMontoNum<=dispTotal && rInst.trim() && rCuenta.trim() && titNombre && titCedula.length>=10;
   const inpR={width:"100%",background:C.card,border:"1px solid "+C.border,borderRadius:9,padding:"11px 12px",color:C.white,fontSize:14,boxSizing:"border-box",outline:"none",marginTop:5};
   const lblR={color:C.muted,fontSize:11,fontWeight:600,textTransform:"uppercase",letterSpacing:"0.04em"};
 
@@ -341,7 +347,9 @@ _Gracias por confiar en CADENA_ 🤝`);
   const validarRetiro=()=>{
     if(rMontoNum<=0){alert("Ingresa el monto a retirar.");return false;}
     if(rMontoNum>dispTotal){alert("El monto supera tu disponible de "+fmt(dispTotal)+" (ahorro "+fmt(ahorroAud)+" + ganancia "+fmt(gananciaAud)+").");return false;}
-    if(!rInst.trim()||!rCuenta.trim()||!rCedula.trim()){alert("Completa institución, número de cuenta y cédula.");return false;}
+    if(!rInst.trim()||!rCuenta.trim()){alert("⚠️ Completa correctamente todos los campos: institución y número de cuenta.");return false;}
+    if(!titNombre){alert("⚠️ Escribe el nombre del titular de la cuenta.");return false;}
+    if(titCedula.length<10){alert("⚠️ La cédula del titular debe tener 10 dígitos. Revisa que esté completa y correcta.");return false;}
     return true;
   };
 
@@ -349,7 +357,7 @@ _Gracias por confiar en CADENA_ 🤝`);
     if(!validarRetiro())return;
     if(!retiroRef.current||descRetiro)return;
     setDescRetiro(true);
-    const texto=`Solicitud de retiro — ${socio.nombre} (socio ${String(socio.codigo).padStart(4,"0")}). Código ${rCodigo}. Monto ${fmt(rMontoNum)} a cuenta ${rInst} ${rCuenta}.`;
+    const texto=`Solicitud de retiro — ${socio.nombre} (socio ${String(socio.codigo).padStart(4,"0")}). Código ${rCodigo}. Monto ${fmt(rMontoNum)}. Transferir a: ${titNombre} (CI ${titCedula}) · ${rInst} ${rCuenta} · ${esPropia?"cuenta propia":"cuenta de otra persona"}.`;
     try{
       const canvas=await html2canvas(retiroRef.current,{backgroundColor:"#ffffff",scale:2,useCORS:true,logging:false});
       const blob=await new Promise(res=>canvas.toBlob(res,"image/jpeg",0.95));
@@ -750,6 +758,18 @@ _Gracias por confiar en CADENA_ 🤝`);
                       <b style={{color:C.white,fontSize:15}}>{fmt(rQueda)}</b>
                     </div>
 
+                    <div style={{marginTop:4,marginBottom:13}}>
+                      <div style={{...lblR,marginBottom:6}}>¿A qué cuenta transferimos?</div>
+                      <div style={{display:"flex",gap:8}}>
+                        {[["propia","👤 Cuenta propia"],["otro","👥 Cuenta de otra persona"]].map(([v,lbl])=>(
+                          <button key={v} onClick={()=>setRDestino(v)} style={{flex:1,background:rDestino===v?C.blue:C.card,color:rDestino===v?"#fff":C.muted,border:"1px solid "+(rDestino===v?C.blue:C.border),borderRadius:9,padding:"10px 6px",fontSize:12,fontWeight:700,cursor:"pointer"}}>{lbl}</button>
+                        ))}
+                      </div>
+                      {esPropia
+                        ?<div style={{color:C.muted,fontSize:10.5,marginTop:6,lineHeight:1.4}}>Se usan tus datos: <b style={{color:"#cbd5e1"}}>{socio.nombre}</b>{cedSocio?(" · CI "+cedSocio):""}</div>
+                        :<div style={{color:"#fcd34d",fontSize:10.5,marginTop:6,lineHeight:1.4}}>⚠️ Llena el nombre y la cédula del titular de la cuenta destino, tal como constan en el banco.</div>}
+                    </div>
+
                     <div style={{marginBottom:13}}>
                       <div style={lblR}>Institución bancaria</div>
                       <input type="text" value={rInst} onChange={e=>setRInst(e.target.value)} placeholder="Ej. Banco Pichincha" style={inpR}/>
@@ -769,9 +789,13 @@ _Gracias por confiar en CADENA_ 🤝`);
                       </div>
                     </div>
 
+                    <div style={{marginBottom:13}}>
+                      <div style={lblR}>Nombre del titular de la cuenta</div>
+                      <input type="text" value={esPropia?socio.nombre:rNombreTit} onChange={e=>setRNombreTit(e.target.value)} readOnly={esPropia} placeholder="Nombre completo del titular" style={{...inpR,opacity:esPropia?0.65:1}}/>
+                    </div>
                     <div style={{marginBottom:6}}>
                       <div style={lblR}>Cédula del titular de la cuenta</div>
-                      <input type="text" inputMode="numeric" value={rCedula} onChange={e=>setRCedula(e.target.value)} placeholder="Cédula" style={inpR}/>
+                      <input type="text" inputMode="numeric" value={esPropia?(cedSocio||rCedula):rCedula} onChange={e=>setRCedula(e.target.value)} readOnly={esPropia&&!!cedSocio} placeholder="Cédula (10 dígitos)" style={{...inpR,opacity:(esPropia&&!!cedSocio)?0.65:1}}/>
                     </div>
 
                     {!esPichincha&&rInst.trim()&&(
@@ -796,7 +820,7 @@ _Gracias por confiar en CADENA_ 🤝`);
                             <b style={{color:"#0a1f44",fontSize:15,fontFamily:"'DM Mono',monospace",letterSpacing:"1px"}}>{rCodigo}</b>
                           </div>
                           <div style={{fontSize:12.5,color:"#334155",lineHeight:1.5,marginBottom:14}}>Sres. <b>CAJA DE AHORRO CADENA</b>, por medio de la presente solicito el retiro de mis ahorros según el siguiente detalle:</div>
-                          {[["Socio",socio.nombre],["Código de socio",String(socio.codigo).padStart(4,"0")],["Cédula",rCedula],["Fecha de solicitud",hoy],["Ahorro al corte",fmt(ahorroAud)],["Ganancia del cierre 2026","+ "+fmt(gananciaAud)],["Disponible (ahorro + ganancia)",fmt(dispTotal)]].map(([l,v])=>(
+                          {[["Socio",socio.nombre],["Código de socio",String(socio.codigo).padStart(4,"0")],["Cédula del socio",cedSocio||titCedula],["Fecha de solicitud",hoy],["Ahorro al corte",fmt(ahorroAud)],["Ganancia del cierre 2026","+ "+fmt(gananciaAud)],["Disponible (ahorro + ganancia)",fmt(dispTotal)]].map(([l,v])=>(
                             <div key={l} style={{display:"flex",justifyContent:"space-between",padding:"7px 0",borderBottom:"1px solid #eef2f7"}}>
                               <span style={{color:"#64748b",fontSize:12}}>{l}</span><b style={{color:"#0f172a",fontSize:12.5,textAlign:"right",maxWidth:240}}>{v}</b>
                             </div>
@@ -812,7 +836,7 @@ _Gracias por confiar en CADENA_ 🤝`);
                             </div>
                           </div>
                           <div style={{color:"#0a1f44",fontSize:11,fontWeight:800,textTransform:"uppercase",letterSpacing:"0.06em",margin:"6px 0 4px"}}>Datos de la cuenta para la transferencia</div>
-                          {[["Institución",rInst],["N° de cuenta",rCuenta],["Tipo de cuenta",rTipo],["Cédula del titular",rCedula]].map(([l,v])=>(
+                          {[["Destino",esPropia?"Cuenta propia del socio":"Cuenta de otra persona"],["Titular de la cuenta",titNombre],["Cédula del titular",titCedula],["Institución",rInst],["N° de cuenta",rCuenta],["Tipo de cuenta",rTipo]].map(([l,v])=>(
                             <div key={l} style={{display:"flex",justifyContent:"space-between",padding:"6px 0",borderBottom:"1px solid #eef2f7"}}>
                               <span style={{color:"#64748b",fontSize:12}}>{l}</span><b style={{color:"#0f172a",fontSize:12.5}}>{v}</b>
                             </div>
@@ -823,7 +847,7 @@ _Gracias por confiar en CADENA_ 🤝`);
                           <div style={{marginTop:22,paddingTop:14,borderTop:"1px dashed #cbd5e1",textAlign:"center"}}>
                             <div style={{borderTop:"1px solid #0f172a",width:220,margin:"0 auto 4px"}}></div>
                             <div style={{color:"#0f172a",fontSize:12,fontWeight:700}}>{socio.nombre}</div>
-                            <div style={{color:"#64748b",fontSize:11}}>C.I. {rCedula}</div>
+                            <div style={{color:"#64748b",fontSize:11}}>C.I. {cedSocio||titCedula} — Socio solicitante</div>
                           </div>
                           <div style={{textAlign:"center",color:"#94a3b8",fontSize:9.5,marginTop:14}}>Generado desde el Portal CADENA · {hoy} · Código {rCodigo}</div>
                         </div>
