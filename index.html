@@ -345,34 +345,27 @@ _Gracias por confiar en CADENA_ 🤝`);
     return true;
   };
 
-  const enviarRetiro=()=>{
+  const enviarRetiro=async()=>{
     if(!validarRetiro())return;
-    const msg=encodeURIComponent(`🏦 *CAJA DE AHORRO CADENA*
-*SOLICITUD DE RETIRO DE AHORROS*
-━━━━━━━━━━━━━━━━━━
-🔐 *Código de seguridad:* ${rCodigo}
-
-Sres. CADENA, por medio de la presente solicito el retiro de mis ahorros.
-
-👤 *Socio:* ${socio.nombre}
-🔢 *Código:* ${socio.codigo}
-🪪 *Cédula:* ${rCedula}
-
-💰 *Disponible:* ${fmt(dispTotal)}  (ahorro ${fmt(ahorroAud)} + ganancia ${fmt(gananciaAud)})
-💵 *Monto a retirar:* ${fmt(rMontoNum)}
-🏦 *Queda en la caja (período 2026):* ${fmt(rQueda)}
-
-🏦 *DATOS DE LA CUENTA PARA LA TRANSFERENCIA*
-Institución: ${rInst}
-# Cuenta: ${rCuenta}
-Tipo de cuenta: ${rTipo}
-Cédula del titular: ${rCedula}
-${!esPichincha?`
-⚠️ *Cuenta de otro banco (no Banco Pichincha):* aplica la comisión de transferencia interbancaria que cobra el banco, descontada del valor a recibir.`:`
-✅ Cuenta Banco Pichincha: transferencia sin comisión interbancaria.`}
-━━━━━━━━━━━━━━━━━━
-_Enviado desde el Portal CADENA_ 🤝`);
-    window.open(`https://wa.me/${WSP_ASESOR}?text=${msg}`,"_blank");
+    if(!retiroRef.current||descRetiro)return;
+    setDescRetiro(true);
+    const texto=`Solicitud de retiro — ${socio.nombre} (socio ${String(socio.codigo).padStart(4,"0")}). Código ${rCodigo}. Monto ${fmt(rMontoNum)} a cuenta ${rInst} ${rCuenta}.`;
+    try{
+      const canvas=await html2canvas(retiroRef.current,{backgroundColor:"#ffffff",scale:2,useCORS:true,logging:false});
+      const blob=await new Promise(res=>canvas.toBlob(res,"image/jpeg",0.95));
+      const file=new File([blob],`SolicitudRetiro_${codigoK}_${hoyISO}.jpg`,{type:"image/jpeg"});
+      // 1) Compartir la IMAGEN por WhatsApp (celular): abre el selector con el comprobante adjunto
+      if(navigator.canShare&&navigator.canShare({files:[file]})){
+        try{ await navigator.share({files:[file],title:"Solicitud de retiro CADENA",text:texto}); setDescRetiro(false); return; }
+        catch(err){ if(err&&err.name==="AbortError"){ setDescRetiro(false); return; } }
+      }
+      // 2) Respaldo (sin compartir imagen): descarga el comprobante y abre WhatsApp con texto corto
+      const a=document.createElement("a");
+      a.download=file.name; a.href=canvas.toDataURL("image/jpeg",0.95); a.click();
+      const msg=encodeURIComponent(`${texto}\n\nAdjunto el comprobante que acabo de descargar. Enviado desde el Portal CADENA 🤝`);
+      window.open(`https://wa.me/${WSP_ASESOR}?text=${msg}`,"_blank");
+    }catch(e){alert("No se pudo generar la solicitud. Intenta de nuevo.");}
+    setDescRetiro(false);
   };
 
   const descargarRetiro=async()=>{
@@ -785,9 +778,9 @@ _Enviado desde el Portal CADENA_ 🤝`);
                       <div style={{background:"rgba(245,158,11,0.12)",border:"1px solid rgba(245,158,11,0.4)",borderRadius:8,padding:"10px 12px",color:"#fcd34d",fontSize:11.5,lineHeight:1.5,marginTop:10}}>⚠️ Tu cuenta no es de <b>Banco Pichincha</b>: aplica la <b>comisión de transferencia interbancaria</b> que cobra el banco, descontada del valor a recibir.</div>
                     )}
 
-                    <button onClick={enviarRetiro} disabled={!retiroValido} style={{width:"100%",marginTop:16,background:retiroValido?C.green:"#334155",color:"#fff",border:"none",borderRadius:12,padding:"14px",fontSize:14,fontWeight:800,cursor:retiroValido?"pointer":"not-allowed"}}>📲 Enviar solicitud por WhatsApp</button>
-                    <button onClick={descargarRetiro} disabled={!retiroValido||descRetiro} style={{width:"100%",marginTop:9,background:"transparent",color:retiroValido?C.gold:"#475569",border:"1px solid "+(retiroValido?C.gold:"#334155"),borderRadius:12,padding:"13px",fontSize:13.5,fontWeight:700,cursor:retiroValido&&!descRetiro?"pointer":"not-allowed"}}>{descRetiro?"⏳ Generando...":"⬇️ Descargar solicitud (sin WhatsApp)"}</button>
-                    <div style={{color:C.muted,fontSize:10,textAlign:"center",marginTop:10,lineHeight:1.4}}>Si no tienes WhatsApp, descarga la solicitud y envíala a tu asesor. El código de seguridad valida tu solicitud. El desembolso se realiza desde el 3 de diciembre.</div>
+                    <button onClick={enviarRetiro} disabled={!retiroValido||descRetiro} style={{width:"100%",marginTop:16,background:retiroValido?C.green:"#334155",color:"#fff",border:"none",borderRadius:12,padding:"14px",fontSize:14,fontWeight:800,cursor:retiroValido&&!descRetiro?"pointer":"not-allowed"}}>{descRetiro?"⏳ Generando...":"📲 Enviar solicitud por WhatsApp"}</button>
+                    <button onClick={descargarRetiro} disabled={!retiroValido||descRetiro} style={{width:"100%",marginTop:9,background:"transparent",color:retiroValido?C.gold:"#475569",border:"1px solid "+(retiroValido?C.gold:"#334155"),borderRadius:12,padding:"13px",fontSize:13.5,fontWeight:700,cursor:retiroValido&&!descRetiro?"pointer":"not-allowed"}}>{descRetiro?"⏳ Generando...":"⬇️ Descargar solicitud"}</button>
+                    <div style={{color:C.muted,fontSize:10,textAlign:"center",marginTop:10,lineHeight:1.4}}>Al enviar por WhatsApp se comparte tu comprobante como imagen. El código de seguridad valida tu solicitud. El desembolso se realiza desde el 3 de diciembre.</div>
 
                     {/* COMPROBANTE OCULTO PARA DESCARGA */}
                     <div style={{position:"absolute",left:-99999,top:0,pointerEvents:"none",opacity:0}} aria-hidden="true">
